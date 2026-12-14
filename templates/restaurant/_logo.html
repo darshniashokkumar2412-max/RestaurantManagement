@@ -1,0 +1,22 @@
+<span class="brand-mark{% if large %} brand-mark--lg{% endif %}">
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="logo-amber-{{ logo_id|default:'nav' }}" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#f59e0b"/>
+        <stop offset="100%" stop-color="#c2410c"/>
+      </linearGradient>
+      <linearGradient id="logo-slate-{{ logo_id|default:'nav' }}" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#1e293b"/>
+        <stop offset="100%" stop-color="#0f172a"/>
+      </linearGradient>
+    </defs>
+    <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#logo-slate-{{ logo_id|default:'nav' }})"/>
+    <rect x="6" y="6" width="52" height="52" rx="14" stroke="url(#logo-amber-{{ logo_id|default:'nav' }})" stroke-opacity="0.5" stroke-width="1.5"/>
+    <path d="M32 14C32 14 35.5 18 32 22C28.5 18 32 14 32 14Z" fill="#fbbf24"/>
+    <circle cx="32" cy="23.5" r="2.2" fill="url(#logo-amber-{{ logo_id|default:'nav' }})"/>
+    <path d="M16 40C16 31.163 23.163 24 32 24C40.837 24 48 31.163 48 40H16Z" fill="url(#logo-amber-{{ logo_id|default:'nav' }})"/>
+    <path d="M22 36C23.5 31.5 27.2 28.5 31.5 28" stroke="#fef3c7" stroke-width="2" stroke-linecap="round" stroke-opacity="0.8"/>
+    <rect x="13" y="42.5" width="38" height="3.5" rx="1.75" fill="#f8fafc"/>
+    <path d="M23 49H41" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-opacity="0.85"/>
+  </svg>
+</span>

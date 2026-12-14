@@ -1,0 +1,283 @@
+{% extends 'restaurant/base.html' %}
+
+{% block content %}
+<div class="card" style="margin-bottom:20px;padding:18px 22px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">
+  <div class="brand-lockup">
+    {% include 'restaurant/_logo.html' with logo_id='dash' %}
+    <div>
+      <div style="font-weight:700;font-size:1.05rem;">Saffron &amp; Slate — Live Operations</div>
+      <div style="font-size:0.84rem;color:var(--text-secondary);">
+        Signed in as <strong>{{ display_name }}</strong> ({{ user_role|title }}) · Real-time SQLite telemetry
+      </div>
+    </div>
+  </div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;">
+    <button type="button" class="btn btn-secondary btn-sm" id="refresh-dashboard-btn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+      <span>Refresh Data</span>
+    </button>
+    <a href="{% url 'reservations' %}" class="btn btn-secondary btn-sm">New Reservation</a>
+    <a href="{% url 'orders' %}" class="btn btn-primary btn-sm">Create Order</a>
+  </div>
+</div>
+
+<div id="dash-low-stock-banner" style="display:none;"></div>
+
+<section class="kpi-grid">
+  <article class="card card-hover kpi-card">
+    <div>
+      <div class="kpi-label">Total Orders</div>
+      <div class="kpi-value" id="kpi-total-orders">—</div>
+      <div class="kpi-meta" id="kpi-orders-meta">Loading...</div>
+    </div>
+    <div class="kpi-icon kpi-icon--amber">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>
+    </div>
+  </article>
+
+  <article class="card card-hover kpi-card">
+    <div>
+      <div class="kpi-label">Available Tables</div>
+      <div class="kpi-value" id="kpi-available-tables">—</div>
+      <div class="kpi-meta" id="kpi-tables-meta">Loading...</div>
+    </div>
+    <div class="kpi-icon kpi-icon--teal">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 10h16"/><path d="M6 10v9M18 10v9"/><path d="M3 10a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2"/></svg>
+    </div>
+  </article>
+
+  <article class="card card-hover kpi-card">
+    <div>
+      <div class="kpi-label">Menu Items</div>
+      <div class="kpi-value" id="kpi-menu-items">—</div>
+      <div class="kpi-meta" id="kpi-menu-meta">Loading...</div>
+    </div>
+    <div class="kpi-icon kpi-icon--info">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+    </div>
+  </article>
+
+  <article class="card card-hover kpi-card">
+    <div>
+      <div class="kpi-label">Inventory Status</div>
+      <div class="kpi-value" id="kpi-inventory-status">—</div>
+      <div class="kpi-meta" id="kpi-inventory-meta">Loading...</div>
+    </div>
+    <div class="kpi-icon kpi-icon--danger">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+    </div>
+  </article>
+</section>
+
+<section class="grid-2-1">
+  <article class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Sales Overview (Last 7 Days)</h2>
+        <p class="card-subtitle" id="sales-subtitle">Daily revenue and order volume</p>
+      </div>
+      <span class="badge badge--success" id="total-revenue-pill">Revenue: $0.00</span>
+    </div>
+    <div class="card-body">
+      <div class="chart-wrap">
+        <canvas id="sales-chart"></canvas>
+      </div>
+    </div>
+  </article>
+
+  <article class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Category Revenue Mix</h2>
+        <p class="card-subtitle">Share of non-cancelled sales</p>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="chart-wrap">
+        <canvas id="category-chart"></canvas>
+      </div>
+    </div>
+  </article>
+</section>
+
+<section class="grid-2-1" style="margin-bottom:0;">
+  <article class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Recent Orders</h2>
+        <p class="card-subtitle">Latest kitchen &amp; dining room tickets</p>
+      </div>
+      <a href="{% url 'orders' %}" class="btn btn-secondary btn-sm">View All Orders</a>
+    </div>
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Order</th>
+            <th>Guest / Table</th>
+            <th>Items</th>
+            <th>Total</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="recent-orders-tbody">
+          <tr><td colspan="5" class="empty-state">Loading recent orders...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </article>
+
+  <div style="display:flex;flex-direction:column;gap:18px;">
+    <article class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Low-Stock Alerts</h2>
+          <p class="card-subtitle">Ingredients at or below reorder threshold</p>
+        </div>
+        <a href="{% url 'inventory' %}" class="btn btn-secondary btn-sm">Manage</a>
+      </div>
+      <div class="card-body" id="low-stock-list" style="padding:14px 18px;">
+        <div class="empty-state" style="padding:16px;">Checking pantry levels...</div>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Upcoming Reservations</h2>
+          <p class="card-subtitle">Confirmed &amp; seated bookings</p>
+        </div>
+        <a href="{% url 'reservations' %}" class="btn btn-secondary btn-sm">Schedule</a>
+      </div>
+      <div class="card-body" id="upcoming-res-list" style="padding:14px 18px;">
+        <div class="empty-state" style="padding:16px;">Loading reservations...</div>
+      </div>
+    </article>
+  </div>
+</section>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+  const { apiFetch, escapeHtml, formatCurrency, showToast, drawSalesChart, drawCategoryChart } = window.SaffronApp;
+  let lastPayload = null;
+
+  function renderCharts() {
+    if (!lastPayload) return;
+    drawSalesChart(document.getElementById('sales-chart'), lastPayload.sales_overview || []);
+    drawCategoryChart(document.getElementById('category-chart'), lastPayload.category_breakdown || []);
+  }
+
+  async function loadDashboard() {
+    try {
+      const data = await apiFetch('/api/dashboard/');
+      lastPayload = data;
+      const m = data.metrics;
+
+      document.getElementById('kpi-total-orders').textContent = m.total_orders;
+      document.getElementById('kpi-orders-meta').textContent =
+        `${m.today_orders} today · ${m.active_orders} active in kitchen`;
+
+      document.getElementById('kpi-available-tables').textContent =
+        `${m.available_tables} / ${m.total_tables}`;
+      document.getElementById('kpi-tables-meta').textContent =
+        `${m.occupied_tables} occupied · ${m.reserved_tables} reserved`;
+
+      document.getElementById('kpi-menu-items').textContent = m.total_menu_items;
+      document.getElementById('kpi-menu-meta').textContent =
+        `${m.available_menu_items} available on menu`;
+
+      document.getElementById('kpi-inventory-status').textContent =
+        m.low_stock_count === 0 ? 'Healthy' : `${m.low_stock_count} Low`;
+      document.getElementById('kpi-inventory-meta').textContent =
+        `${m.total_inventory_items} tracked · ${m.out_of_stock_count} out of stock`;
+
+      document.getElementById('total-revenue-pill').textContent =
+        `Total Revenue: ${formatCurrency(m.total_revenue)}`;
+      document.getElementById('sales-subtitle').textContent =
+        `Today's revenue: ${formatCurrency(m.today_revenue)} · ${m.today_reservations} reservations today`;
+
+      const banner = document.getElementById('dash-low-stock-banner');
+      if (m.low_stock_count > 0) {
+        banner.style.display = 'flex';
+        banner.className = 'alert-banner alert-banner--warning';
+        banner.innerHTML = `
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--accent);flex-shrink:0;"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <div style="flex:1;"><strong>Pantry Alert:</strong> ${m.low_stock_count} ingredient(s) are at or below reorder threshold.</div>
+          <a href="/inventory/" class="btn btn-secondary btn-sm">Restock Now</a>
+        `;
+      } else {
+        banner.style.display = 'none';
+      }
+
+      // Recent orders
+      const tbody = document.getElementById('recent-orders-tbody');
+      if (!data.recent_orders.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="empty-state">No orders yet.</td></tr>';
+      } else {
+        tbody.innerHTML = data.recent_orders.map((o) => {
+          const itemCount = o.items.reduce((acc, it) => acc + it.quantity, 0);
+          const place = o.table_number ? `Table ${escapeHtml(o.table_number)}` : escapeHtml(o.order_type_display);
+          return `
+            <tr>
+              <td><strong>${escapeHtml(o.order_number)}</strong></td>
+              <td>
+                <div>${escapeHtml(o.customer_name)}</div>
+                <div style="font-size:0.78rem;color:var(--text-secondary);">${place}</div>
+              </td>
+              <td>${itemCount} item(s)</td>
+              <td><strong>${formatCurrency(o.total_amount)}</strong></td>
+              <td><span class="badge badge--${escapeHtml(o.status)}">${escapeHtml(o.status_display)}</span></td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      // Low stock list
+      const lowBox = document.getElementById('low-stock-list');
+      if (!data.low_stock_items.length) {
+        lowBox.innerHTML = '<div style="color:var(--success);font-size:0.88rem;font-weight:600;">All pantry ingredients are adequately stocked.</div>';
+      } else {
+        lowBox.innerHTML = data.low_stock_items.map((item) => `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border-color);">
+            <div>
+              <div style="font-weight:600;font-size:0.88rem;">${escapeHtml(item.name)}</div>
+              <div style="font-size:0.76rem;color:var(--text-secondary);">Reorder at ${item.reorder_level} ${escapeHtml(item.unit)}</div>
+            </div>
+            <span class="badge badge--${escapeHtml(item.stock_status)}">${item.quantity} ${escapeHtml(item.unit)}</span>
+          </div>
+        `).join('');
+      }
+
+      // Upcoming reservations
+      const resBox = document.getElementById('upcoming-res-list');
+      if (!data.upcoming_reservations.length) {
+        resBox.innerHTML = '<div style="color:var(--text-secondary);font-size:0.88rem;">No upcoming reservations scheduled.</div>';
+      } else {
+        resBox.innerHTML = data.upcoming_reservations.map((r) => `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border-color);">
+            <div>
+              <div style="font-weight:600;font-size:0.88rem;">${escapeHtml(r.customer_name)} · ${r.party_size} guests</div>
+              <div style="font-size:0.76rem;color:var(--text-secondary);">${escapeHtml(r.reservation_date)} at ${escapeHtml(r.reservation_time.slice(0, 5))} · ${escapeHtml(r.table_number)}</div>
+            </div>
+            <span class="badge badge--${escapeHtml(r.status)}">${escapeHtml(r.status_display)}</span>
+          </div>
+        `).join('');
+      }
+
+      renderCharts();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    loadDashboard();
+    document.getElementById('refresh-dashboard-btn').addEventListener('click', loadDashboard);
+    window.addEventListener('resize', renderCharts);
+    window.addEventListener('saffron:themechange', renderCharts);
+  });
+})();
+</script>
+{% endblock %}

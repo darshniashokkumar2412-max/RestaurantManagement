@@ -1,0 +1,385 @@
+{% extends 'restaurant/base.html' %}
+
+{% block content %}
+<section class="kpi-grid" style="margin-bottom:20px;">
+  <article class="card kpi-card">
+    <div>
+      <div class="kpi-label">Available</div>
+      <div class="kpi-value" id="tbl-count-available">0</div>
+    </div>
+    <span class="badge badge--available">Ready</span>
+  </article>
+  <article class="card kpi-card">
+    <div>
+      <div class="kpi-label">Occupied</div>
+      <div class="kpi-value" id="tbl-count-occupied">0</div>
+    </div>
+    <span class="badge badge--occupied">Dining</span>
+  </article>
+  <article class="card kpi-card">
+    <div>
+      <div class="kpi-label">Reserved</div>
+      <div class="kpi-value" id="tbl-count-reserved">0</div>
+    </div>
+    <span class="badge badge--reserved">Held</span>
+  </article>
+  <article class="card kpi-card">
+    <div>
+      <div class="kpi-label">Total Seats</div>
+      <div class="kpi-value" id="tbl-count-seats">0</div>
+    </div>
+    <span class="badge badge--neutral">Capacity</span>
+  </article>
+</section>
+
+<div class="toolbar">
+  <div class="toolbar-filters">
+    <select class="form-select" id="table-status-filter" style="width:auto;min-width:160px;">
+      <option value="">All Statuses</option>
+      <option value="available">Available</option>
+      <option value="occupied">Occupied</option>
+      <option value="reserved">Reserved</option>
+      <option value="maintenance">Maintenance</option>
+    </select>
+    <select class="form-select" id="table-location-filter" style="width:auto;min-width:170px;">
+      <option value="">All Zones</option>
+      <option value="indoor">Main Dining</option>
+      <option value="patio">Garden Patio</option>
+      <option value="vip">VIP Lounge</option>
+      <option value="bar">Chef Counter</option>
+    </select>
+  </div>
+  {% if is_admin %}
+  <button type="button" class="btn btn-primary" id="open-table-modal-btn">+ Add Table</button>
+  {% endif %}
+</div>
+
+<div class="floor-grid" id="floor-grid">
+  <div class="card empty-state" style="grid-column:1/-1;">Loading floor plan...</div>
+</div>
+
+<!-- Add/Edit Table Modal (Admin) -->
+<div class="modal-backdrop" id="table-modal">
+  <div class="modal-dialog" style="max-width:460px;">
+    <div class="modal-header">
+      <h3 id="table-modal-title">Add Table</h3>
+      <button type="button" class="btn btn-secondary btn-sm" data-close-modal="table-modal">&times;</button>
+    </div>
+    <form id="table-form">
+      <div class="modal-body">
+        <input type="hidden" id="tbl-id">
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="tbl-number">Table Number *</label>
+            <input type="text" class="form-control" id="tbl-number" required placeholder="e.g., T-06">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="tbl-capacity">Seat Capacity *</label>
+            <input type="number" min="1" max="24" class="form-control" id="tbl-capacity" required value="4">
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="tbl-location">Dining Zone</label>
+            <select class="form-select" id="tbl-location">
+              <option value="indoor">Main Dining</option>
+              <option value="patio">Garden Patio</option>
+              <option value="vip">VIP Lounge</option>
+              <option value="bar">Chef Counter</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="tbl-status">Status</label>
+            <select class="form-select" id="tbl-status">
+              <option value="available">Available</option>
+              <option value="occupied">Occupied</option>
+              <option value="reserved">Reserved</option>
+              <option value="maintenance">Maintenance</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="tbl-notes">Notes</label>
+          <input type="text" class="form-control" id="tbl-notes" placeholder="Window booth, wheelchair accessible...">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="table-modal">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Table</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Quick Reserve Modal -->
+<div class="modal-backdrop" id="quick-reserve-modal">
+  <div class="modal-dialog" style="max-width:480px;">
+    <div class="modal-header">
+      <h3 id="qr-title">Reserve Table</h3>
+      <button type="button" class="btn btn-secondary btn-sm" data-close-modal="quick-reserve-modal">&times;</button>
+    </div>
+    <form id="quick-reserve-form">
+      <div class="modal-body">
+        <input type="hidden" id="qr-table-id">
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="qr-name">Guest Name *</label>
+            <input type="text" class="form-control" id="qr-name" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="qr-phone">Phone *</label>
+            <input type="text" class="form-control" id="qr-phone" required>
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="qr-date">Date *</label>
+            <input type="date" class="form-control" id="qr-date" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="qr-time">Time *</label>
+            <input type="time" class="form-control" id="qr-time" required value="19:00">
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="qr-party">Party Size *</label>
+            <input type="number" min="1" class="form-control" id="qr-party" required value="2">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="qr-duration">Duration (min)</label>
+            <input type="number" min="30" max="360" class="form-control" id="qr-duration" value="90">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="qr-requests">Special Requests</label>
+          <input type="text" class="form-control" id="qr-requests" placeholder="Dietary notes, occasion...">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="quick-reserve-modal">Cancel</button>
+        <button type="submit" class="btn btn-primary">Confirm Reservation</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+  const { apiFetch, escapeHtml, showToast, openModal, closeModal } = window.SaffronApp;
+  const isAdmin = window.SAFFRON_USER.isAdmin;
+  let allTables = [];
+
+  function updateSummary(tables) {
+    document.getElementById('tbl-count-available').textContent = tables.filter((t) => t.status === 'available').length;
+    document.getElementById('tbl-count-occupied').textContent = tables.filter((t) => t.status === 'occupied').length;
+    document.getElementById('tbl-count-reserved').textContent = tables.filter((t) => t.status === 'reserved').length;
+    document.getElementById('tbl-count-seats').textContent = tables.reduce((s, t) => s + t.capacity, 0);
+  }
+
+  function renderFloorGrid(tables) {
+    const grid = document.getElementById('floor-grid');
+    if (!tables.length) {
+      grid.innerHTML = '<div class="card empty-state" style="grid-column:1/-1;">No tables match your filters.</div>';
+      return;
+    }
+
+    grid.innerHTML = tables.map((t) => `
+      <article class="card card-hover table-card table-card--${escapeHtml(t.status)}">
+        <div class="table-visual">
+          <div class="table-seats-badge">
+            ${t.capacity}
+            <span>Seats</span>
+          </div>
+          <div style="flex:1;min-width:0;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+              <strong style="font-size:1.05rem;">${escapeHtml(t.table_number)}</strong>
+              <span class="badge badge--${escapeHtml(t.status)}">${escapeHtml(t.status_display)}</span>
+            </div>
+            <div style="font-size:0.8rem;color:var(--text-secondary);margin-top:2px;">
+              ${escapeHtml(t.location_display)}
+            </div>
+          </div>
+        </div>
+
+        <div style="font-size:0.82rem;color:var(--text-secondary);min-height:20px;margin-bottom:10px;">
+          ${escapeHtml(t.notes || 'Standard dining table')}
+        </div>
+
+        <div style="display:flex;gap:10px;font-size:0.78rem;color:var(--text-secondary);margin-bottom:12px;">
+          <span>Active orders: <strong>${t.active_orders_count}</strong></span>
+          <span>Upcoming res: <strong>${t.upcoming_reservations_count}</strong></span>
+        </div>
+
+        <div class="form-group" style="margin-bottom:10px;">
+          <select class="form-select" data-table-status="${t.id}" style="padding:7px 10px;font-size:0.84rem;">
+            <option value="available" ${t.status === 'available' ? 'selected' : ''}>Available</option>
+            <option value="occupied" ${t.status === 'occupied' ? 'selected' : ''}>Occupied</option>
+            <option value="reserved" ${t.status === 'reserved' ? 'selected' : ''}>Reserved</option>
+            <option value="maintenance" ${t.status === 'maintenance' ? 'selected' : ''}>Maintenance</option>
+          </select>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-teal btn-sm" data-quick-reserve="${t.id}" ${t.status === 'maintenance' ? 'disabled' : ''}>
+            Reserve
+          </button>
+          ${isAdmin ? `
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="btn btn-secondary btn-sm" data-edit-table="${t.id}">Edit</button>
+              <button type="button" class="btn btn-danger btn-sm" data-delete-table="${t.id}">Delete</button>
+            </div>
+          ` : ''}
+        </div>
+      </article>
+    `).join('');
+
+    grid.querySelectorAll('[data-table-status]').forEach((sel) => {
+      sel.addEventListener('change', async () => {
+        const id = sel.getAttribute('data-table-status');
+        try {
+          await apiFetch(`/api/tables/${id}/availability/`, {
+            method: 'PATCH',
+            body: JSON.stringify({ status: sel.value }),
+          });
+          showToast('Table availability updated.', 'success');
+          loadTables();
+        } catch (err) {
+          showToast(err.message, 'error');
+          loadTables();
+        }
+      });
+    });
+
+    grid.querySelectorAll('[data-quick-reserve]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tbl = allTables.find((t) => String(t.id) === btn.getAttribute('data-quick-reserve'));
+        if (!tbl) return;
+        document.getElementById('quick-reserve-form').reset();
+        document.getElementById('qr-table-id').value = tbl.id;
+        document.getElementById('qr-title').textContent = `Reserve ${tbl.table_number} (Max ${tbl.capacity} seats)`;
+        document.getElementById('qr-date').value = new Date().toISOString().slice(0, 10);
+        document.getElementById('qr-time').value = '19:00';
+        document.getElementById('qr-party').max = tbl.capacity;
+        document.getElementById('qr-party').value = Math.min(2, tbl.capacity);
+        openModal('quick-reserve-modal');
+      });
+    });
+
+    if (isAdmin) {
+      grid.querySelectorAll('[data-edit-table]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const tbl = allTables.find((t) => String(t.id) === btn.getAttribute('data-edit-table'));
+          if (!tbl) return;
+          document.getElementById('table-modal-title').textContent = `Edit ${tbl.table_number}`;
+          document.getElementById('tbl-id').value = tbl.id;
+          document.getElementById('tbl-number').value = tbl.table_number;
+          document.getElementById('tbl-capacity').value = tbl.capacity;
+          document.getElementById('tbl-location').value = tbl.location;
+          document.getElementById('tbl-status').value = tbl.status;
+          document.getElementById('tbl-notes').value = tbl.notes || '';
+          openModal('table-modal');
+        });
+      });
+
+      grid.querySelectorAll('[data-delete-table]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const id = btn.getAttribute('data-delete-table');
+          if (!confirm('Delete this dining table?')) return;
+          try {
+            await apiFetch(`/api/tables/${id}/`, { method: 'DELETE' });
+            showToast('Table removed.', 'success');
+            loadTables();
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        });
+      });
+    }
+  }
+
+  async function loadTables() {
+    const params = new URLSearchParams();
+    const st = document.getElementById('table-status-filter').value;
+    const loc = document.getElementById('table-location-filter').value;
+    if (st) params.set('status', st);
+    if (loc) params.set('location', loc);
+
+    const [fullList, filteredList] = await Promise.all([
+      apiFetch('/api/tables/'),
+      params.toString() ? apiFetch(`/api/tables/?${params.toString()}`) : Promise.resolve(null),
+    ]);
+    allTables = fullList;
+    updateSummary(fullList);
+    renderFloorGrid(filteredList || fullList);
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    loadTables().catch((err) => showToast(err.message, 'error'));
+
+    document.getElementById('table-status-filter').addEventListener('change', loadTables);
+    document.getElementById('table-location-filter').addEventListener('change', loadTables);
+
+    document.getElementById('quick-reserve-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await apiFetch('/api/reservations/', {
+          method: 'POST',
+          body: JSON.stringify({
+            table: Number(document.getElementById('qr-table-id').value),
+            customer_name: document.getElementById('qr-name').value.trim(),
+            customer_phone: document.getElementById('qr-phone').value.trim(),
+            reservation_date: document.getElementById('qr-date').value,
+            reservation_time: document.getElementById('qr-time').value,
+            party_size: Number(document.getElementById('qr-party').value),
+            duration_minutes: Number(document.getElementById('qr-duration').value || 90),
+            special_requests: document.getElementById('qr-requests').value.trim(),
+          }),
+        });
+        showToast('Reservation confirmed!', 'success');
+        closeModal('quick-reserve-modal');
+        loadTables();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+
+    if (isAdmin) {
+      document.getElementById('open-table-modal-btn').addEventListener('click', () => {
+        document.getElementById('table-modal-title').textContent = 'Add Table';
+        document.getElementById('table-form').reset();
+        document.getElementById('tbl-id').value = '';
+        openModal('table-modal');
+      });
+
+      document.getElementById('table-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = document.getElementById('tbl-id').value;
+        const payload = {
+          table_number: document.getElementById('tbl-number').value.trim(),
+          capacity: Number(document.getElementById('tbl-capacity').value),
+          location: document.getElementById('tbl-location').value,
+          status: document.getElementById('tbl-status').value,
+          notes: document.getElementById('tbl-notes').value.trim(),
+        };
+        try {
+          if (id) {
+            await apiFetch(`/api/tables/${id}/`, { method: 'PUT', body: JSON.stringify(payload) });
+            showToast('Table updated.', 'success');
+          } else {
+            await apiFetch('/api/tables/', { method: 'POST', body: JSON.stringify(payload) });
+            showToast('Table created.', 'success');
+          }
+          closeModal('table-modal');
+          loadTables();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    }
+  });
+})();
+</script>
+{% endblock %}

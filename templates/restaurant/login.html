@@ -1,0 +1,141 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign In · Saffron &amp; Slate</title>
+  <link rel="icon" type="image/svg+xml" href="{% static 'img/logo.svg' %}">
+  <script>
+    (function () {
+      var saved = localStorage.getItem('saffron_theme');
+      var theme = (saved === 'dark' || saved === 'light')
+        ? saved
+        : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      document.documentElement.setAttribute('data-theme', theme);
+    })();
+  </script>
+  <link rel="stylesheet" href="{% static 'css/styles.css' %}">
+</head>
+<body>
+  <div class="login-page">
+    <section class="login-hero">
+      <div class="brand-lockup">
+        {% include 'restaurant/_logo.html' with logo_id='hero' large=True %}
+        <div>
+          <div class="brand-title" style="font-size:1.35rem;color:#fff;">Saffron &amp; Slate</div>
+          <div class="brand-tagline" style="color:#fbbf24;opacity:0.9;">Restaurant Operations Suite</div>
+        </div>
+      </div>
+
+      <div class="login-hero-content">
+        <h1>Every table, ticket, and pantry shelf in sync.</h1>
+        <p>
+          Designed for modern dining rooms and bustling kitchens — manage live orders with
+          automatic ingredient deduction, conflict-free reservations, and real-time sales analytics.
+        </p>
+
+        <div class="login-feature-list">
+          <div class="login-feature-card">
+            <strong>Live POS &amp; Kitchen Flow</strong>
+            <span>Multi-item orders with instant totals and status progression.</span>
+          </div>
+          <div class="login-feature-card">
+            <strong>Smart Inventory Sync</strong>
+            <span>Atomic recipe stock deduction &amp; low-stock pantry alerts.</span>
+          </div>
+          <div class="login-feature-card">
+            <strong>Conflict-Free Tables</strong>
+            <span>Prevent overlapping bookings and capacity mismatches.</span>
+          </div>
+          <div class="login-feature-card">
+            <strong>Role-Based Access</strong>
+            <span>Dedicated permissions for Administrators and Floor Staff.</span>
+          </div>
+        </div>
+      </div>
+
+      <div style="font-size:0.82rem;color:#94a3b8;">
+        Saffron &amp; Slate Hospitality Systems · SQLite &amp; Django REST Powered
+      </div>
+    </section>
+
+    <section class="login-panel">
+      <div class="login-theme-corner">
+        <button type="button" class="theme-toggle" data-theme-toggle aria-label="Toggle color theme">
+          <span data-theme-icon></span>
+          <span data-theme-label>Dark Mode</span>
+        </button>
+      </div>
+
+      <div class="card login-card">
+        <div class="brand-lockup" style="margin-bottom:22px;">
+          {% include 'restaurant/_logo.html' with logo_id='card' large=True %}
+          <div>
+            <div class="brand-title" style="font-size:1.22rem;">Saffron &amp; Slate</div>
+            <div class="brand-tagline">Staff &amp; Admin Portal</div>
+          </div>
+        </div>
+
+        <h2 style="margin:0 0 6px;font-size:1.25rem;">Welcome back</h2>
+        <p style="margin:0 0 20px;font-size:0.88rem;color:var(--text-secondary);">
+          Sign in with your restaurant credentials to continue.
+        </p>
+
+        {% if error_message %}
+        <div class="alert-banner alert-banner--warning" style="background:var(--danger-soft);border-color:rgba(220,38,38,0.3);color:var(--danger);margin-bottom:16px;">
+          {{ error_message }}
+        </div>
+        {% endif %}
+
+        {% if messages %}
+          {% for msg in messages %}
+          <div class="alert-banner alert-banner--info" style="margin-bottom:16px;">
+            {{ msg }}
+          </div>
+          {% endfor %}
+        {% endif %}
+
+        <form method="post" action="{% url 'login' %}" id="login-form">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{{ next }}">
+          <div class="form-group">
+            <label class="form-label" for="id_username">Username</label>
+            <input class="form-control" type="text" name="username" id="id_username" required autofocus placeholder="Enter username">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="id_password">Password</label>
+            <input class="form-control" type="password" name="password" id="id_password" required placeholder="Enter password">
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;padding:11px 16px;margin-top:6px;">
+            Sign In to Workspace
+          </button>
+        </form>
+
+        <div class="demo-box">
+          <div style="font-weight:700;margin-bottom:4px;">Quick Access Demo Accounts</div>
+          <div style="color:var(--text-secondary);">
+            Admin: <code>admin</code> / <code>Admin@123</code> &nbsp;·&nbsp; Staff: <code>staff</code> / <code>Staff@123</code>
+          </div>
+          <div class="demo-btns">
+            <button type="button" class="btn btn-secondary btn-sm" id="fill-admin-btn" style="flex:1;">Fill Admin</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="fill-staff-btn" style="flex:1;">Fill Staff</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="{% static 'js/app.js' %}"></script>
+  <script>
+    document.getElementById('fill-admin-btn').addEventListener('click', function () {
+      document.getElementById('id_username').value = 'admin';
+      document.getElementById('id_password').value = 'Admin@123';
+    });
+    document.getElementById('fill-staff-btn').addEventListener('click', function () {
+      document.getElementById('id_username').value = 'staff';
+      document.getElementById('id_password').value = 'Staff@123';
+    });
+  </script>
+</body>
+</html>

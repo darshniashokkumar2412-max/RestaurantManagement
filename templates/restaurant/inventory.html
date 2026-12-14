@@ -1,0 +1,324 @@
+{% extends 'restaurant/base.html' %}
+
+{% block content %}
+<div id="inv-low-alert" style="display:none;"></div>
+
+<div class="toolbar">
+  <div class="toolbar-filters">
+    <div class="search-box">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="text" class="form-control" id="inv-search" placeholder="Search ingredient or SKU...">
+    </div>
+    <select class="form-select" id="inv-category-filter" style="width:auto;min-width:165px;">
+      <option value="">All Categories</option>
+      <option value="produce">Fresh Produce</option>
+      <option value="meat_seafood">Meat &amp; Seafood</option>
+      <option value="dairy">Dairy &amp; Eggs</option>
+      <option value="dry_goods">Dry Goods &amp; Grains</option>
+      <option value="spices">Spices &amp; Oils</option>
+      <option value="beverages">Beverages</option>
+    </select>
+    <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.86rem;font-weight:600;cursor:pointer;">
+      <input type="checkbox" id="inv-low-only" style="width:16px;height:16px;accent-color:var(--accent);">
+      <span>Low Stock Only</span>
+    </label>
+  </div>
+  {% if is_admin %}
+  <button type="button" class="btn btn-primary" id="open-inv-modal-btn">+ Add Ingredient</button>
+  {% else %}
+  <span class="badge badge--neutral">View Only · Admin role required to modify stock</span>
+  {% endif %}
+</div>
+
+<section class="card">
+  <div class="table-responsive">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Ingredient</th>
+          <th>SKU</th>
+          <th>Category</th>
+          <th>In Stock</th>
+          <th>Reorder Level</th>
+          <th>Unit Cost</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="inventory-tbody">
+        <tr><td colspan="8" class="empty-state">Loading pantry inventory...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- Add/Edit Inventory Item Modal -->
+<div class="modal-backdrop" id="inv-modal">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <h3 id="inv-modal-title">Add Inventory Item</h3>
+      <button type="button" class="btn btn-secondary btn-sm" data-close-modal="inv-modal">&times;</button>
+    </div>
+    <form id="inv-form">
+      <div class="modal-body">
+        <input type="hidden" id="inv-id">
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="inv-name">Ingredient Name *</label>
+            <input type="text" class="form-control" id="inv-name" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="inv-sku">SKU Code *</label>
+            <input type="text" class="form-control" id="inv-sku" required placeholder="INV-PRO-005">
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="inv-category">Category</label>
+            <select class="form-select" id="inv-category">
+              <option value="produce">Fresh Produce</option>
+              <option value="meat_seafood">Meat &amp; Seafood</option>
+              <option value="dairy">Dairy &amp; Eggs</option>
+              <option value="dry_goods">Dry Goods &amp; Grains</option>
+              <option value="spices">Spices &amp; Oils</option>
+              <option value="beverages">Beverages</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="inv-unit">Unit</label>
+            <select class="form-select" id="inv-unit">
+              <option value="kg">kg</option>
+              <option value="g">g</option>
+              <option value="L">L</option>
+              <option value="ml">ml</option>
+              <option value="pcs">pcs</option>
+              <option value="bottles">bottles</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="inv-qty">Quantity *</label>
+            <input type="number" step="0.01" min="0" class="form-control" id="inv-qty" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="inv-reorder">Reorder Threshold *</label>
+            <input type="number" step="0.01" min="0" class="form-control" id="inv-reorder" required>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="inv-cost">Cost Per Unit ($)</label>
+          <input type="number" step="0.01" min="0" class="form-control" id="inv-cost" value="0.00">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="inv-modal">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Stock Item</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Restock / Adjust Modal -->
+<div class="modal-backdrop" id="restock-modal">
+  <div class="modal-dialog" style="max-width:400px;">
+    <div class="modal-header">
+      <h3 id="restock-title">Adjust Stock</h3>
+      <button type="button" class="btn btn-secondary btn-sm" data-close-modal="restock-modal">&times;</button>
+    </div>
+    <form id="restock-form">
+      <div class="modal-body">
+        <input type="hidden" id="restock-id">
+        <p style="margin-top:0;font-size:0.86rem;color:var(--text-secondary);" id="restock-subtitle"></p>
+        <div class="form-group">
+          <label class="form-label" for="restock-delta">Quantity Change (+ to restock, - to write off)</label>
+          <input type="number" step="0.01" class="form-control" id="restock-delta" required value="5.00">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="restock-modal">Cancel</button>
+        <button type="submit" class="btn btn-primary">Apply Adjustment</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+  const { apiFetch, escapeHtml, formatCurrency, showToast, openModal, closeModal } = window.SaffronApp;
+  const isAdmin = window.SAFFRON_USER.isAdmin;
+  let items = [];
+
+  function renderTable() {
+    const tbody = document.getElementById('inventory-tbody');
+    const lowItems = items.filter((i) => i.is_low_stock);
+    const alertEl = document.getElementById('inv-low-alert');
+
+    if (lowItems.length > 0 && !document.getElementById('inv-low-only').checked) {
+      alertEl.style.display = 'flex';
+      alertEl.className = 'alert-banner alert-banner--warning';
+      alertEl.innerHTML = `
+        <div style="flex:1;"><strong>Low-Stock Warning:</strong> ${lowItems.map((i) => escapeHtml(i.name)).join(', ')}</div>
+      `;
+    } else {
+      alertEl.style.display = 'none';
+    }
+
+    if (!items.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="empty-state">No inventory items match your filters.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = items.map((item) => {
+      const statusLabel =
+        item.stock_status === 'out_of_stock' ? 'Out of Stock' :
+        item.stock_status === 'low' ? 'Low Stock' : 'Adequate';
+
+      return `
+        <tr>
+          <td><strong>${escapeHtml(item.name)}</strong></td>
+          <td><code>${escapeHtml(item.sku)}</code></td>
+          <td>${escapeHtml(item.category_display)}</td>
+          <td><strong>${item.quantity} ${escapeHtml(item.unit)}</strong></td>
+          <td>${item.reorder_level} ${escapeHtml(item.unit)}</td>
+          <td>${formatCurrency(item.cost_per_unit)}</td>
+          <td><span class="badge badge--${escapeHtml(item.stock_status)}">${statusLabel}</span></td>
+          <td>
+            ${isAdmin ? `
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-teal btn-sm" data-restock="${item.id}">Restock</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-edit-inv="${item.id}">Edit</button>
+                <button type="button" class="btn btn-danger btn-sm" data-del-inv="${item.id}">Delete</button>
+              </div>
+            ` : '<span style="font-size:0.8rem;color:var(--text-secondary);">Read Only</span>'}
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    if (isAdmin) {
+      tbody.querySelectorAll('[data-restock]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const item = items.find((i) => String(i.id) === btn.getAttribute('data-restock'));
+          if (!item) return;
+          document.getElementById('restock-id').value = item.id;
+          document.getElementById('restock-title').textContent = `Adjust ${item.name}`;
+          document.getElementById('restock-subtitle').textContent = `Current stock: ${item.quantity} ${item.unit}`;
+          document.getElementById('restock-delta').value = '5.00';
+          openModal('restock-modal');
+        });
+      });
+
+      tbody.querySelectorAll('[data-edit-inv]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const item = items.find((i) => String(i.id) === btn.getAttribute('data-edit-inv'));
+          if (!item) return;
+          document.getElementById('inv-modal-title').textContent = `Edit ${item.name}`;
+          document.getElementById('inv-id').value = item.id;
+          document.getElementById('inv-name').value = item.name;
+          document.getElementById('inv-sku').value = item.sku;
+          document.getElementById('inv-category').value = item.category;
+          document.getElementById('inv-unit').value = item.unit;
+          document.getElementById('inv-qty').value = item.quantity;
+          document.getElementById('inv-reorder').value = item.reorder_level;
+          document.getElementById('inv-cost').value = item.cost_per_unit;
+          openModal('inv-modal');
+        });
+      });
+
+      tbody.querySelectorAll('[data-del-inv]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const id = btn.getAttribute('data-del-inv');
+          if (!confirm('Delete this inventory item?')) return;
+          try {
+            await apiFetch(`/api/inventory/${id}/`, { method: 'DELETE' });
+            showToast('Inventory item deleted.', 'success');
+            loadInventory();
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        });
+      });
+    }
+  }
+
+  async function loadInventory() {
+    const params = new URLSearchParams();
+    const search = document.getElementById('inv-search').value.trim();
+    const cat = document.getElementById('inv-category-filter').value;
+    const lowOnly = document.getElementById('inv-low-only').checked;
+    if (search) params.set('search', search);
+    if (cat) params.set('category', cat);
+    if (lowOnly) params.set('low_stock', 'true');
+    items = await apiFetch(`/api/inventory/?${params.toString()}`);
+    renderTable();
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    loadInventory().catch((err) => showToast(err.message, 'error'));
+
+    let timer = null;
+    document.getElementById('inv-search').addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = setTimeout(loadInventory, 220);
+    });
+    document.getElementById('inv-category-filter').addEventListener('change', loadInventory);
+    document.getElementById('inv-low-only').addEventListener('change', loadInventory);
+
+    if (isAdmin) {
+      document.getElementById('open-inv-modal-btn').addEventListener('click', () => {
+        document.getElementById('inv-modal-title').textContent = 'Add Inventory Item';
+        document.getElementById('inv-form').reset();
+        document.getElementById('inv-id').value = '';
+        openModal('inv-modal');
+      });
+
+      document.getElementById('inv-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = document.getElementById('inv-id').value;
+        const payload = {
+          name: document.getElementById('inv-name').value.trim(),
+          sku: document.getElementById('inv-sku').value.trim(),
+          category: document.getElementById('inv-category').value,
+          unit: document.getElementById('inv-unit').value,
+          quantity: document.getElementById('inv-qty').value,
+          reorder_level: document.getElementById('inv-reorder').value,
+          cost_per_unit: document.getElementById('inv-cost').value || '0.00',
+        };
+        try {
+          if (id) {
+            await apiFetch(`/api/inventory/${id}/`, { method: 'PUT', body: JSON.stringify(payload) });
+            showToast('Inventory item updated.', 'success');
+          } else {
+            await apiFetch('/api/inventory/', { method: 'POST', body: JSON.stringify(payload) });
+            showToast('Inventory item added.', 'success');
+          }
+          closeModal('inv-modal');
+          loadInventory();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+
+      document.getElementById('restock-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = document.getElementById('restock-id').value;
+        try {
+          await apiFetch(`/api/inventory/${id}/adjust_stock/`, {
+            method: 'POST',
+            body: JSON.stringify({ delta: document.getElementById('restock-delta').value }),
+          });
+          showToast('Stock adjusted successfully.', 'success');
+          closeModal('restock-modal');
+          loadInventory();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    }
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,458 @@
+{% extends 'restaurant/base.html' %}
+
+{% block content %}
+<section class="pos-layout" style="margin-bottom:24px;">
+  <!-- Left: Dish Selector -->
+  <article class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Create New Order</h2>
+        <p class="card-subtitle">Select dishes to add to ticket · Inventory updates automatically</p>
+      </div>
+      <select class="form-select" id="pos-category-filter" style="width:auto;min-width:170px;">
+        <option value="">All Categories</option>
+      </select>
+    </div>
+    <div class="card-body">
+      <div class="search-box" style="max-width:none;margin-bottom:14px;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input type="text" class="form-control" id="pos-search" placeholder="Filter dishes by name...">
+      </div>
+      <div class="pos-menu-list" id="pos-menu-list">
+        <div class="empty-state">Loading menu...</div>
+      </div>
+    </div>
+  </article>
+
+  <!-- Right: Active Ticket Builder -->
+  <article class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Order Ticket</h2>
+        <p class="card-subtitle">5% hospitality tax included automatically</p>
+      </div>
+      <button type="button" class="btn btn-secondary btn-sm" id="clear-cart-btn">Clear</button>
+    </div>
+    <form id="create-order-form">
+      <div class="card-body">
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="ord-type">Order Type</label>
+            <select class="form-select" id="ord-type">
+              <option value="dine_in">Dine-In</option>
+              <option value="takeaway">Takeaway</option>
+              <option value="delivery">Delivery</option>
+            </select>
+          </div>
+          <div class="form-group" id="ord-table-group">
+            <label class="form-label" for="ord-table">Table *</label>
+            <select class="form-select" id="ord-table"></select>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="ord-customer">Customer Name *</label>
+            <input type="text" class="form-control" id="ord-customer" value="Walk-in Guest" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="ord-phone">Phone (optional)</label>
+            <input type="text" class="form-control" id="ord-phone" placeholder="555-0199">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="ord-notes">Kitchen Notes</label>
+          <input type="text" class="form-control" id="ord-notes" placeholder="Allergies, plating timing, extra sauce...">
+        </div>
+
+        <div style="margin-top:12px;">
+          <div class="form-label">Selected Items</div>
+          <div id="cart-items-list" style="max-height:210px;overflow-y:auto;">
+            <div class="empty-state" style="padding:18px;">Click dishes on the left to build an order.</div>
+          </div>
+        </div>
+
+        <div class="order-totals">
+          <div class="order-total-row"><span>Subtotal</span><span id="cart-subtotal">$0.00</span></div>
+          <div class="order-total-row"><span>Tax (5%)</span><span id="cart-tax">$0.00</span></div>
+          <div class="order-total-row order-total-row--grand"><span>Total</span><span id="cart-total">$0.00</span></div>
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width:100%;margin-top:16px;padding:11px;" id="submit-order-btn">
+          Place Order &amp; Deduct Stock
+        </button>
+      </div>
+    </form>
+  </article>
+</section>
+
+<!-- Order History -->
+<section class="card">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title">Order History &amp; Kitchen Queue</h2>
+      <p class="card-subtitle">Update live statuses or cancel to restore pantry inventory</p>
+    </div>
+    <div class="toolbar-filters" style="flex:0 1 auto;">
+      <input type="text" class="form-control" id="history-search" placeholder="Search order # or guest..." style="width:200px;">
+      <select class="form-select" id="history-status-filter" style="width:auto;">
+        <option value="">All Statuses</option>
+        <option value="pending">Pending</option>
+        <option value="preparing">Preparing</option>
+        <option value="ready">Ready</option>
+        <option value="completed">Completed</option>
+        <option value="cancelled">Cancelled</option>
+      </select>
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Order #</th>
+          <th>Date &amp; Time</th>
+          <th>Guest / Table</th>
+          <th>Items</th>
+          <th>Total</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="orders-history-tbody">
+        <tr><td colspan="7" class="empty-state">Loading orders...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- Order Details Modal -->
+<div class="modal-backdrop" id="order-detail-modal">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <h3 id="od-title">Order Details</h3>
+      <button type="button" class="btn btn-secondary btn-sm" data-close-modal="order-detail-modal">&times;</button>
+    </div>
+    <div class="modal-body" id="od-body"></div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" data-close-modal="order-detail-modal">Close</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+  const { apiFetch, escapeHtml, formatCurrency, formatDateTime, showToast, openModal, FoodIcons } = window.SaffronApp;
+
+  let menuItems = [];
+  let tables = [];
+  let orders = [];
+  const cart = new Map(); // menu_item_id -> { item, quantity }
+
+  function renderPosMenu() {
+    const list = document.getElementById('pos-menu-list');
+    const cat = document.getElementById('pos-category-filter').value;
+    const search = document.getElementById('pos-search').value.trim().toLowerCase();
+
+    const filtered = menuItems.filter((m) => {
+      if (cat && String(m.category) !== cat) return false;
+      if (search && !m.name.toLowerCase().includes(search)) return false;
+      return true;
+    });
+
+    if (!filtered.length) {
+      list.innerHTML = '<div class="empty-state" style="grid-column:1/-1;">No matching dishes.</div>';
+      return;
+    }
+
+    list.innerHTML = filtered.map((m) => `
+      <button type="button" class="pos-item-btn" data-add-item="${m.id}" ${!m.is_available ? 'disabled' : ''}>
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="width:22px;height:22px;color:var(--accent);display:inline-flex;">${FoodIcons[m.illustration] || FoodIcons.plate}</span>
+          <strong style="color:var(--accent);">${formatCurrency(m.price)}</strong>
+        </div>
+        <div style="font-weight:700;font-size:0.9rem;">${escapeHtml(m.name)}</div>
+        <div style="font-size:0.75rem;color:var(--text-secondary);">
+          ${escapeHtml(m.category_name)} ${!m.is_available ? '· Unavailable' : ''}
+        </div>
+      </button>
+    `).join('');
+
+    list.querySelectorAll('[data-add-item]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = Number(btn.getAttribute('data-add-item'));
+        const item = menuItems.find((m) => m.id === id);
+        if (!item) return;
+        const existing = cart.get(id);
+        cart.set(id, { item, quantity: existing ? existing.quantity + 1 : 1 });
+        renderCart();
+      });
+    });
+  }
+
+  function renderCart() {
+    const container = document.getElementById('cart-items-list');
+    if (cart.size === 0) {
+      container.innerHTML = '<div class="empty-state" style="padding:18px;">Click dishes on the left to build an order.</div>';
+      document.getElementById('cart-subtotal').textContent = '$0.00';
+      document.getElementById('cart-tax').textContent = '$0.00';
+      document.getElementById('cart-total').textContent = '$0.00';
+      return;
+    }
+
+    let subtotal = 0;
+    const lines = [];
+    cart.forEach(({ item, quantity }, id) => {
+      const line = Number(item.price) * quantity;
+      subtotal += line;
+      lines.push(`
+        <div class="cart-line">
+          <div style="min-width:0;flex:1;">
+            <div style="font-weight:600;font-size:0.88rem;">${escapeHtml(item.name)}</div>
+            <div style="font-size:0.76rem;color:var(--text-secondary);">${formatCurrency(item.price)} each</div>
+          </div>
+          <div class="qty-stepper">
+            <button type="button" data-dec="${id}">-</button>
+            <span>${quantity}</span>
+            <button type="button" data-inc="${id}">+</button>
+          </div>
+          <strong style="min-width:64px;text-align:right;">${formatCurrency(line)}</strong>
+        </div>
+      `);
+    });
+
+    const tax = subtotal * 0.05;
+    const total = subtotal + tax;
+    container.innerHTML = lines.join('');
+    document.getElementById('cart-subtotal').textContent = formatCurrency(subtotal);
+    document.getElementById('cart-tax').textContent = formatCurrency(tax);
+    document.getElementById('cart-total').textContent = formatCurrency(total);
+
+    container.querySelectorAll('[data-inc]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = Number(btn.getAttribute('data-inc'));
+        const entry = cart.get(id);
+        if (entry) { entry.quantity += 1; renderCart(); }
+      });
+    });
+    container.querySelectorAll('[data-dec]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = Number(btn.getAttribute('data-dec'));
+        const entry = cart.get(id);
+        if (!entry) return;
+        if (entry.quantity <= 1) cart.delete(id);
+        else entry.quantity -= 1;
+        renderCart();
+      });
+    });
+  }
+
+  function renderTablesSelect() {
+    const sel = document.getElementById('ord-table');
+    const usable = tables.filter((t) => t.status !== 'maintenance');
+    sel.innerHTML = usable.map((t) =>
+      `<option value="${t.id}">${escapeHtml(t.table_number)} · ${t.capacity} seats (${escapeHtml(t.status_display)})</option>`
+    ).join('');
+  }
+
+  function renderOrdersTable() {
+    const tbody = document.getElementById('orders-history-tbody');
+    if (!orders.length) {
+      tbody.innerHTML = '<tr><td colspan="7" class="empty-state">No orders found.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = orders.map((o) => {
+      const summary = o.items.map((it) => `${it.quantity}x ${escapeHtml(it.menu_item_name)}`).join(', ');
+      const place = o.table_number ? `Table ${escapeHtml(o.table_number)}` : escapeHtml(o.order_type_display);
+      const isFinal = o.status === 'completed' || o.status === 'cancelled';
+
+      return `
+        <tr>
+          <td><strong>${escapeHtml(o.order_number)}</strong></td>
+          <td style="font-size:0.82rem;color:var(--text-secondary);">${formatDateTime(o.created_at)}</td>
+          <td>
+            <div style="font-weight:600;">${escapeHtml(o.customer_name)}</div>
+            <div style="font-size:0.78rem;color:var(--text-secondary);">${place}</div>
+          </td>
+          <td style="max-width:260px;font-size:0.84rem;">${summary}</td>
+          <td><strong>${formatCurrency(o.total_amount)}</strong></td>
+          <td><span class="badge badge--${escapeHtml(o.status)}">${escapeHtml(o.status_display)}</span></td>
+          <td>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <button type="button" class="btn btn-secondary btn-sm" data-view-order="${o.id}">Details</button>
+              ${!isFinal ? `
+                <select class="form-select" data-status-select="${o.id}" style="width:auto;padding:5px 8px;font-size:0.8rem;">
+                  <option value="pending" ${o.status === 'pending' ? 'selected' : ''}>Pending</option>
+                  <option value="preparing" ${o.status === 'preparing' ? 'selected' : ''}>Preparing</option>
+                  <option value="ready" ${o.status === 'ready' ? 'selected' : ''}>Ready</option>
+                  <option value="completed" ${o.status === 'completed' ? 'selected' : ''}>Completed</option>
+                  <option value="cancelled" ${o.status === 'cancelled' ? 'selected' : ''}>Cancelled</option>
+                </select>
+              ` : ''}
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    tbody.querySelectorAll('[data-view-order]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const order = orders.find((o) => String(o.id) === btn.getAttribute('data-view-order'));
+        if (!order) return;
+        document.getElementById('od-title').textContent = `Order ${order.order_number}`;
+        document.getElementById('od-body').innerHTML = `
+          <div style="display:flex;justify-content:space-between;margin-bottom:12px;">
+            <div>
+              <strong>${escapeHtml(order.customer_name)}</strong>
+              <div style="font-size:0.82rem;color:var(--text-secondary);">
+                ${order.table_number ? `Table ${escapeHtml(order.table_number)}` : escapeHtml(order.order_type_display)}
+                · Created by ${escapeHtml(order.created_by_name)}
+              </div>
+            </div>
+            <span class="badge badge--${escapeHtml(order.status)}">${escapeHtml(order.status_display)}</span>
+          </div>
+          ${order.notes ? `<div class="alert-banner alert-banner--info" style="margin-bottom:12px;">Note: ${escapeHtml(order.notes)}</div>` : ''}
+          <table class="data-table" style="margin-bottom:12px;">
+            <thead><tr><th>Dish</th><th>Qty</th><th>Unit</th><th>Line Total</th></tr></thead>
+            <tbody>
+              ${order.items.map((it) => `
+                <tr>
+                  <td>${escapeHtml(it.menu_item_name)}</td>
+                  <td>${it.quantity}</td>
+                  <td>${formatCurrency(it.unit_price)}</td>
+                  <td><strong>${formatCurrency(it.line_total)}</strong></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+          <div class="order-totals">
+            <div class="order-total-row"><span>Subtotal</span><span>${formatCurrency(order.subtotal)}</span></div>
+            <div class="order-total-row"><span>Tax (5%)</span><span>${formatCurrency(order.tax_amount)}</span></div>
+            <div class="order-total-row order-total-row--grand"><span>Total</span><span>${formatCurrency(order.total_amount)}</span></div>
+          </div>
+        `;
+        openModal('order-detail-modal');
+      });
+    });
+
+    tbody.querySelectorAll('[data-status-select]').forEach((sel) => {
+      sel.addEventListener('change', async () => {
+        const id = sel.getAttribute('data-status-select');
+        const newStatus = sel.value;
+        try {
+          await apiFetch(`/api/orders/${id}/`, {
+            method: 'PATCH',
+            body: JSON.stringify({ status: newStatus }),
+          });
+          showToast(
+            newStatus === 'cancelled'
+              ? 'Order cancelled and pantry stock restored.'
+              : `Order status updated to ${newStatus}.`,
+            'success'
+          );
+          await Promise.all([loadOrders(), loadTables()]);
+        } catch (err) {
+          showToast(err.message, 'error');
+          loadOrders();
+        }
+      });
+    });
+  }
+
+  async function loadOrders() {
+    const params = new URLSearchParams();
+    const status = document.getElementById('history-status-filter').value;
+    const search = document.getElementById('history-search').value.trim();
+    if (status) params.set('status', status);
+    if (search) params.set('search', search);
+    orders = await apiFetch(`/api/orders/?${params.toString()}`);
+    renderOrdersTable();
+  }
+
+  async function loadTables() {
+    tables = await apiFetch('/api/tables/');
+    renderTablesSelect();
+  }
+
+  document.addEventListener('DOMContentLoaded', async () => {
+    try {
+      const [cats, items] = await Promise.all([
+        apiFetch('/api/categories/'),
+        apiFetch('/api/menu-items/'),
+        loadTables(),
+        loadOrders(),
+      ]);
+      menuItems = items;
+      const catSel = document.getElementById('pos-category-filter');
+      catSel.innerHTML = '<option value="">All Categories</option>' +
+        cats.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+      renderPosMenu();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+
+    document.getElementById('pos-category-filter').addEventListener('change', renderPosMenu);
+    document.getElementById('pos-search').addEventListener('input', renderPosMenu);
+    document.getElementById('clear-cart-btn').addEventListener('click', () => {
+      cart.clear();
+      renderCart();
+    });
+
+    document.getElementById('ord-type').addEventListener('change', (e) => {
+      document.getElementById('ord-table-group').style.display = e.target.value === 'dine_in' ? 'block' : 'none';
+    });
+
+    let histTimer = null;
+    document.getElementById('history-search').addEventListener('input', () => {
+      clearTimeout(histTimer);
+      histTimer = setTimeout(loadOrders, 220);
+    });
+    document.getElementById('history-status-filter').addEventListener('change', loadOrders);
+
+    document.getElementById('create-order-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (cart.size === 0) {
+        showToast('Please add at least one dish to the order.', 'warning');
+        return;
+      }
+
+      const orderType = document.getElementById('ord-type').value;
+      const lineItems = [];
+      cart.forEach(({ quantity }, menuItemId) => {
+        lineItems.push({ menu_item: menuItemId, quantity });
+      });
+
+      const payload = {
+        order_type: orderType,
+        table: orderType === 'dine_in' ? Number(document.getElementById('ord-table').value) : null,
+        customer_name: document.getElementById('ord-customer').value.trim() || 'Walk-in Guest',
+        customer_phone: document.getElementById('ord-phone').value.trim(),
+        notes: document.getElementById('ord-notes').value.trim(),
+        line_items: lineItems,
+      };
+
+      const submitBtn = document.getElementById('submit-order-btn');
+      submitBtn.disabled = true;
+      try {
+        const created = await apiFetch('/api/orders/', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        showToast(`Order ${created.order_number} placed (${formatCurrency(created.total_amount)}). Inventory deducted!`, 'success');
+        cart.clear();
+        renderCart();
+        document.getElementById('ord-notes').value = '';
+        await Promise.all([loadOrders(), loadTables()]);
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+  });
+})();
+</script>
+{% endblock %}
